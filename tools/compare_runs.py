@@ -17,6 +17,7 @@ METRICS = ["ap50", "ap50_95", "ap50_small", "ap50_medium", "ap50_large"]
 
 
 def main():
+    """Print the settings that differ, then the scores, one column per run."""
     a = parse_args()
     names = [Path(r).name for r in a.runs]
     configs = [flatten(yaml.safe_load(runs.config_file(r).read_text())) for r in a.runs]
@@ -54,11 +55,13 @@ def flatten(d, prefix=""):
 
 
 def load_metrics(run, split):
+    """A run's metrics of one split, or None before its eval."""
     p = Path(run) / "eval" / split / "metrics.json"
     return json.loads(p.read_text()) if p.exists() else None
 
 
 def score(m, row, col):
+    """One number from a run's metrics, or None when it is missing."""
     if not m:
         return None
     s = m["overall"] if row == "overall" else m["slices"].get(row)
@@ -66,6 +69,7 @@ def score(m, row, col):
 
 
 def parse_args():
+    """Command-line options."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("runs", nargs="+", help="run folders")
     p.add_argument("--split", default="val", help="eval split to compare (default: val)")

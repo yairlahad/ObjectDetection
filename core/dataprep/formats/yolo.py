@@ -20,6 +20,7 @@ def is_dataset(folder):
 
 
 def is_cvat_task(folder):
+    """True for a CVAT YOLO 1.1 export: obj.names plus obj_train_data/."""
     return (folder / "obj.names").exists() and (folder / "obj_train_data").is_dir()
 
 
@@ -47,6 +48,7 @@ def split_dir(folder, path):
 
 
 def images_under(d):
+    """Every image in a folder tree, sorted."""
     return sorted(p for p in Path(d).rglob("*") if p.suffix.lower() in IMAGE_EXTS)
 
 
@@ -61,6 +63,7 @@ def label_of(img):
 
 
 def sample(img, split, group):
+    """One sample: the image, the boxes of its label file, its split and group."""
     label = label_of(img)
     lines = label.read_text().splitlines() if label.exists() else []
     boxes = [tuple(map(float, line.split()[1:5])) for line in lines if len(line.split()) >= 5]

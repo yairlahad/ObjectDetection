@@ -30,6 +30,7 @@ DEFAULT_STEPS = ["inspect", "split", "train", "eval"]  # export only on request
 
 
 def main():
+    """Load the config and run the chosen steps in order."""
     args = parse_args()
     timing.VERBOSE = args.verbose
     cfg = load_cfg(args.config)
@@ -47,10 +48,11 @@ def main():
             elif step == "export":
                 mod.run(cfg, run)
             else:
-                mod.run(cfg, run, args.split or cfg["eval"]["split"])
+                mod.run(cfg, run, args.split)
 
 
 def parse_args():
+    """Command-line options; the settings themselves live in the config."""
     p = argparse.ArgumentParser()
     p.add_argument("-c", "--config", default="configs/baseline.yaml")
     p.add_argument("--steps", nargs="+", choices=list(STEPS), default=DEFAULT_STEPS)

@@ -34,8 +34,10 @@ from core.training.runner import Detector, nms, read_rgb
 CATEGORY = 1  # the export outputs one class: store class 0 = COCO category 1 (core/dataprep/formats/coco.py)
 
 
-def run(cfg, run, split="test"):
+def run(cfg, run, split=None):
+    """Score the run's model on one store part; save metrics, predictions and failure cases."""
     root, e = cfg["store"], cfg["eval"]
+    split = split or e["split"]
     rows = store.by_part(store.read_frames(root))[split]
     if not rows:
         raise SystemExit(f"no frames in part {split!r}")
@@ -80,6 +82,7 @@ def detector(cfg, run):
     predict_boxes = adapter.predictor(cfg, adapter.checkpoint(cfg, runs.model_dir(run)))
 
     def detect(rgb, conf_thr, nms_thr):
+        """The checkpoint's detections of one frame, after the same NMS the ONNX path uses."""
         dets = predict_boxes(rgb, conf_thr)
         if not dets:
             return []
@@ -90,6 +93,7 @@ def detector(cfg, run):
 
 
 def load_gt(gt_dict):
+    """pycocotools ground truth from a COCO dict, without its console output."""
     gt = COCO()
     gt.dataset = gt_dict
     quiet(gt.createIndex)
@@ -97,6 +101,7 @@ def load_gt(gt_dict):
 
 
 def scores(gt, dt, ids, min_precision, max_dets):
+    """AP and recall numbers of one subset of frames (all of a part, or one slice)."""
     n_boxes = len(gt.getAnnIds(imgIds=[int(i) for i in ids]))
     base = {"frames": len(ids), "boxes": n_boxes}
     if dt is None:
@@ -142,6 +147,7 @@ def quiet(fn, *args):
 
 
 def report(metrics, min_precision):
+    """Print the metrics table: overall first, then each slice."""
     rap = f"recall50_at_p{min_precision:g}"
     cols = ["ap50", "ap50_95", "ap50_small", "ap50_medium", "ap50_large", rap]
     print(f"{'':22s} {'frames':>6s} {'boxes':>6s} " + " ".join(f"{c:>12s}" for c in cols))

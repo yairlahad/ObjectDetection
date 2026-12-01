@@ -1,4 +1,4 @@
-"""Run an exported model the way production feeds it: one uint8 RGB frame in, boxes + confidences out,
+"""Run an exported model the way the deployed models are fed: one uint8 RGB frame in, boxes + confidences out,
 then greedy NMS. nms() and the decoding follow All-Deep OD/eval/test_onnx_on_data.py; check() follows
 All-Deep OD/export_onnx.py verify()."""
 import numpy as np
@@ -7,6 +7,7 @@ from PIL import Image
 
 
 def read_rgb(path):
+    """An image file as an RGB uint8 array, the input the model takes."""
     return np.asarray(Image.open(path).convert("RGB"))
 
 
@@ -26,7 +27,10 @@ def nms(boxes, scores, iou_thr):
 
 
 class Detector:
+    """An exported model, called on one frame at a time."""
+
     def __init__(self, onnx_path):
+        """Load the ONNX on the GPU when onnxruntime has one, else on the CPU."""
         providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in ort.get_available_providers()]
         self.sess = ort.InferenceSession(str(onnx_path), providers=providers)
         self.input = self.sess.get_inputs()[0].name

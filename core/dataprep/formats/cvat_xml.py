@@ -22,6 +22,7 @@ def label_files(folder):
 
 
 def xml_root(path):
+    """The XML's root when it is a CVAT annotations file, else None."""
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError:

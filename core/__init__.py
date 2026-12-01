@@ -1,3 +1,4 @@
+"""Shared by every step: loading a config, with the store and classes it points to."""
 import yaml
 
 from core.dataprep import store

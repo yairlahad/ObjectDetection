@@ -1,3 +1,4 @@
+"""Train step: write the run's data in the trainer's format, then train the configured model."""
 from core import runs
 from core.training import models
 from core.timing import timed

@@ -43,6 +43,3 @@ def find_datasets(folder):
         return [folder]
     return sorted(d for d in folder.iterdir() if d.is_dir() and reader_of(d))
 
-
-def images_in(folder):
-    return sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in IMAGE_EXTS)

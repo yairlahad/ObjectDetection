@@ -25,6 +25,7 @@ from core.dataprep import formats, store
 
 
 def main():
+    """Import every dataset found in the given folder."""
     a = parse_args()
     cfg = load_cfg(a.config)
     datasets = formats.find_datasets(a.folder)
@@ -73,11 +74,13 @@ def store_class(root, cls):
 
 
 def light_of(*names):
+    """day or night when one of the names says so, else empty."""
     m = re.search(r"day|night", " ".join(n for n in names if n), re.I)
     return m.group(0).lower() if m else ""
 
 
 def parse_args():
+    """Command-line options; fruit and class come from the config."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", help="a dataset folder, or a folder of them")
     p.add_argument("-c", "--config", default="configs/baseline.yaml")

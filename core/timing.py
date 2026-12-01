@@ -6,12 +6,14 @@ VERBOSE = False
 
 
 def log(msg):
+    """Print a timestamped line, only with -v."""
     if VERBOSE:
         print(f"[{time.strftime('%H:%M:%S')}] {msg}")
 
 
 @contextmanager
 def timed(name):
+    """Log how long the with-block took, only with -v."""
     t = time.perf_counter()
     log(f"{name} ...")
     yield

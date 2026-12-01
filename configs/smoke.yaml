@@ -5,6 +5,7 @@ fruit: oranges                    # domain: store = <data.root>/<fruit>, one mod
 data:
   root: data                      # stores live in <root>/<fruit>, see core/dataprep/store.py
   class: orange                   # every imported box gets this class (tools/import_data.py)
+  frame_size: [480, 640]          # H, W of the camera frames; inspect flags other sizes, export takes this input
 
 split:                            # see core/dataprep/split.py; assigns only frames without a part
   val_fraction: 0.15              # share of recordings (not frames) per light
@@ -29,9 +30,7 @@ train:                            # defaults of the run that made rfdetr_nano_1 
     contrast: 0.0                 # factor in [1-c, 1+c]; 0 = off
 
 export:
-  height: 480                     # camera frame size
-  width: 640
-  net_size: [384, 384]            # network size inside the graph (in-graph resize), as the All-Deep recipes; null = height x width
+  net_size: [384, 384]            # network size inside the graph (in-graph resize), as the All-Deep recipes; null = data.frame_size
 
 eval:
   runtime: pytorch                # what runs the model when scoring: pytorch = the trained weights as they are;
@@ -42,5 +41,5 @@ eval:
   max_dets: 300                   # detections scored per frame; COCO's 100 is too few for dense trees
   min_precision: 0.9              # attack-point operating point (TEV-10040)
   slices: [light, recording]      # frames.csv columns to score separately
-  review_conf: 0.5                # failure cases: detections at this score or above count (config.json default)
+  review_conf: 0.5                # failure cases: detections at this score or above count (the usual operating threshold)
   review_images: 50               # failure cases: how many worst frames to draw

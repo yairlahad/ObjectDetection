@@ -12,7 +12,8 @@ SIZE_BINS = [("small", 32 ** 2), ("medium", 96 ** 2), ("large", float("inf"))]
 
 
 def run(cfg):
-    root, ex = cfg["store"], cfg["export"]
+    """Print what the store holds and every problem found, before any training."""
+    root, (fh, fw) = cfg["store"], cfg["data"]["frame_size"]
     rows = store.read_frames(root)
     if not rows:
         raise SystemExit(f"no frames in {root}: import data first (tools/import_data.py)")
@@ -30,8 +31,8 @@ def run(cfg):
     sizes, per_frame, problems = Counter(), defaultdict(list), []
     for r in rows:
         w, h = int(r["width"]), int(r["height"])
-        if (h, w) != (ex["height"], ex["width"]):
-            problems.append(f"{r['id']}: image {w}x{h}, the model takes {ex['width']}x{ex['height']}")
+        if (h, w) != (fh, fw):
+            problems.append(f"{r['id']}: image {w}x{h}, the camera frames are {fw}x{fh} (data.frame_size)")
         boxes = store.read_boxes(root, r)
         per_frame[r["part"] or "unassigned"].append(len(boxes))
         if not boxes:

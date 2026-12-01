@@ -1,7 +1,7 @@
 """RF-DETR (Roboflow; Apache 2.0 for sizes nano to large, XL and 2XL are under a paid licence).
 
 Training settings and the export follow All-Deep OD/od_train.py and OD/export_onnx.py, which made the
-deployed rfdetr_nano_1. Only what is RF-DETR's own lives here; the production interface is core/training/interface.py.
+deployed rfdetr_nano_1. Only what is RF-DETR's own lives here; the deployed models' ONNX interface is core/training/interface.py.
 """
 import json
 import types
@@ -72,6 +72,7 @@ def add_photometric_aug(brightness, contrast):
     jitter = ColorJitter(brightness=brightness, contrast=contrast)
 
     def jitter_image(img, target):
+        """Jitter the image only; boxes stay as they are."""
         return jitter(img), target
 
     # rfdetr looks its transform builders up at call time, so wrapping the module globals reaches
@@ -80,6 +81,7 @@ def add_photometric_aug(brightness, contrast):
         orig = getattr(coco_mod, name)
 
         def patched(image_set, *a, _orig=orig, **kw):
+            """rfdetr's transform builder, with the jitter first for the train split."""
             tf = _orig(image_set, *a, **kw)
             return T.Compose([jitter_image, tf]) if image_set == "train" else tf
 
@@ -100,6 +102,7 @@ def predictor(cfg, ckpt):
     model = model_class(cfg["model"]["size"])(pretrain_weights=str(ckpt))
 
     def predict(rgb, conf_thr):
+        """Boxes of the real class above conf_thr, in pixels."""
         d = model.predict(Image.fromarray(rgb), threshold=conf_thr)
         return [(x1, y1, x2 - x1, y2 - y1, float(s))
                 for (x1, y1, x2, y2), s, c in zip(d.xyxy.tolist(), d.confidence, d.class_id) if c == CLASS_INDEX]
@@ -107,29 +110,29 @@ def predictor(cfg, ckpt):
 
 
 def export(cfg, ckpt, out_dir):
-    """Checkpoint -> ONNX with the production interface + its engine config. Returns the ONNX path.
+    """Checkpoint -> ONNX with the deployed models' interface + its engine config. Returns the ONNX path.
     RF-DETR's part is the raw graph and its outputs; the input side and the config come from core/training/interface.py."""
     import onnx
 
     from core.training import interface, runner
 
-    ex, out_dir = cfg["export"], Path(out_dir)
+    (h, w), out_dir = cfg["data"]["frame_size"], Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    net_h, net_w = ex["net_size"] or (ex["height"], ex["width"])
+    net_h, net_w = cfg["export"]["net_size"] or (h, w)
     rf = model_class(cfg["model"]["size"])(pretrain_weights=str(ckpt))
     num_queries = int(rf.model_config.num_queries)
 
     raw = export_raw(rf, net_h, net_w, out_dir / "model.raw.onnx")
     model = onnx.load(str(raw))
-    interface.add_preprocessing(model, ex["height"], ex["width"], IMAGENET_MEAN, IMAGENET_STD, (net_h, net_w))
+    interface.add_preprocessing(model, h, w, IMAGENET_MEAN, IMAGENET_STD, (net_h, net_w))
     add_outputs(model)
     interface.set_outputs(model, num_queries)
     onnx_path = out_dir / "model.onnx"
     onnx.save(model, str(onnx_path))
     raw.unlink()
 
-    interface.write_engine_config(out_dir / "model.config.json", ex["height"], ex["width"], cfg["classes"][0])
-    runner.check(onnx_path, ex["height"], ex["width"])
+    interface.write_engine_config(out_dir / "model.config.json", h, w, cfg["classes"][0])
+    runner.check(onnx_path, h, w)
     return onnx_path
 
 

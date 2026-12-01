@@ -13,6 +13,7 @@ from core.dataprep import store
 
 
 def run(cfg):
+    """Give each frame without a part one, a whole recording at a time."""
     root, s = cfg["store"], cfg["split"]
     rows = store.read_frames(root)
     new = sorted({r["recording"] for r in rows if not r["part"]})
@@ -44,6 +45,7 @@ def run(cfg):
 
 
 def check_leakage(rows):
+    """Stop if any recording has frames in two parts."""
     parts = defaultdict(set)
     for r in rows:
         if r["part"]:

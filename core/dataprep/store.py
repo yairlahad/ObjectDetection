@@ -28,18 +28,22 @@ PARTS = ["train", "val", "test"]
 
 
 def root_of(data_root, fruit):
+    """The store folder of a fruit."""
     return Path(data_root) / fruit
 
 
 def stem(i):
+    """File name of an image id, zero-padded so files sort in id order."""
     return f"{int(i):06d}"
 
 
 def images_dir(root):
+    """Folder of the store's images."""
     return Path(root) / "images"
 
 
 def labels_dir(root):
+    """Folder of the store's label files."""
     return Path(root) / "labels"
 
 
@@ -49,6 +53,7 @@ def image_file(root, row):
 
 
 def label_file(root, row):
+    """The label file of a frames.csv row."""
     return labels_dir(root) / f"{stem(row['id'])}.txt"
 
 
@@ -64,6 +69,7 @@ def read_boxes(root, row):
 
 
 def write_boxes(root, i, boxes):
+    """Save an image's boxes as its label file; an empty file means no fruit."""
     labels_dir(root).mkdir(parents=True, exist_ok=True)
     lines = [f"{c} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}" for c, cx, cy, w, h in boxes]
     (labels_dir(root) / f"{stem(i)}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
@@ -76,29 +82,35 @@ def to_pixels(box, width, height):
 
 
 def classes_path(root):
+    """Where the class names are saved."""
     return Path(root) / "classes.json"
 
 
 def read_classes(root):
+    """Class names, list index = class id; empty before the first import."""
     p = classes_path(root)
     return json.loads(p.read_text()) if p.exists() else []
 
 
 def write_classes(root, names):
+    """Save the class names."""
     Path(root).mkdir(parents=True, exist_ok=True)
     classes_path(root).write_text(json.dumps(names))
 
 
 def frames_path(root):
+    """Where the per-frame metadata table is saved."""
     return Path(root) / "frames.csv"
 
 
 def read_frames(root):
+    """All frames.csv rows; empty before the first import."""
     p = frames_path(root)
     return list(csv.DictReader(p.open())) if p.exists() else []
 
 
 def write_frames(root, rows):
+    """Save all frames.csv rows, replacing the file."""
     with frames_path(root).open("w", newline="") as f:
         w = csv.DictWriter(f, FRAME_FIELDS)
         w.writeheader()

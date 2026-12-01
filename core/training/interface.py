@@ -1,4 +1,4 @@
-"""The production interface every exported detector keeps, and the model-independent steps to reach it.
+"""The ONNX interface the deployed detectors use, which every export keeps, and the model-independent steps to reach it.
 
 The drone's model compiler and the service's YoloObjectDetection (and with it TEV-10040's
 run_evaluation.py) run any ONNX that has:
@@ -21,7 +21,7 @@ INPUT = "input"
 
 
 def add_preprocessing(model, height, width, mean, std, net_size=None):
-    """Put the production input in front of a graph whose float NCHW input is named INPUT.
+    """Put the interface's input in front of a graph whose float NCHW input is named INPUT.
 
     New input: INPUT, uint8 NHWC [1, height, width, 3]. Then Cast -> Transpose -> [Resize] -> Mul -> Sub
     gives (x / 255 - mean) / std, the normalization the network was trained with. TensorRT needs the
