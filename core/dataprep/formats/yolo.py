@@ -13,14 +13,20 @@ from core.dataprep.formats import SPLIT_NAMES, IMAGE_EXTS
 
 
 def is_dataset(folder):
-    """True for a data.yaml dataset or a CVAT YOLO 1.1 task."""
-    return (Path(folder) / "data.yaml").exists() or (Path(folder) / "obj.names").exists()
+    """True for a data.yaml dataset or a CVAT YOLO 1.1 task (obj.names alone is not enough: Darknet
+    leftovers sit next to CVAT XML eval sets too)."""
+    folder = Path(folder)
+    return (folder / "data.yaml").exists() or is_cvat_task(folder)
+
+
+def is_cvat_task(folder):
+    return (folder / "obj.names").exists() and (folder / "obj_train_data").is_dir()
 
 
 def read(folder):
     """Samples of the dataset; every box counts, whatever its class (the store is single-class)."""
     folder = Path(folder)
-    if (folder / "obj.names").exists():
+    if is_cvat_task(folder):
         return [sample(img, "", folder.name) for img in images_under(folder / "obj_train_data")]
     spec = yaml.safe_load((folder / "data.yaml").read_text())
     out = []

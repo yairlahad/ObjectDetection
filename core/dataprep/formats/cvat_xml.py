@@ -1,6 +1,8 @@
 """CVAT for images 1.1 XML: one XML for a folder of images, each <image> with <box xtl ytl xbr ybr> in pixels.
 
-The layout of the eval sets on the share: <set>/data/ (images) + GT_<set>_annotations.xml.
+The layout of the eval sets on the share: <set>/data/ (images) + GT_<set>_annotations.xml. Such folders
+may also hold other XMLs with a model's predictions (cvat_annotations_*.xml): when GT_*.xml files exist,
+only they are read.
 """
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -10,7 +12,13 @@ from core.dataprep.formats import IMAGE_EXTS
 
 def is_dataset(folder):
     """True for a folder holding a CVAT XML (an <annotations> root) next to its images."""
-    return any(xml_root(p) is not None for p in Path(folder).glob("*.xml"))
+    return bool(label_files(folder))
+
+
+def label_files(folder):
+    """The ground-truth XMLs: GT_*.xml when there are any, else every CVAT XML in the folder."""
+    gt = sorted(Path(folder).glob("GT_*.xml"))
+    return [p for p in (gt or sorted(Path(folder).glob("*.xml"))) if xml_root(p) is not None]
 
 
 def xml_root(path):
@@ -26,11 +34,8 @@ def read(folder):
     folder = Path(folder)
     files = {p.name: p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_EXTS}
     out = []
-    for xml in sorted(folder.glob("*.xml")):
-        root = xml_root(xml)
-        if root is None:
-            continue
-        for im in root.iter("image"):
+    for xml in label_files(folder):
+        for im in xml_root(xml).iter("image"):
             name = Path(im.attrib["name"]).name
             if name not in files:
                 raise SystemExit(f"{xml}: image {name} not found under {folder}")

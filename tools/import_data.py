@@ -10,7 +10,8 @@ Datasets already in the store (same folder name) are skipped, so a folder can be
 Every box becomes the config's data.class. A frame keeps the split its dataset was made with (train /
 valid / test folders); --part overrides it, and frames with neither get one from the split step.
 Recording = <dataset>/<its split folder or task>, until datasets say which video a frame came from.
-light = day / night when the dataset, folder or file name says so.
+light = day / night when the split folder or file name says so, or a CVAT task's name (one video each);
+not from other dataset names, which can mislead (nicola_night_dataset holds day frames too).
 Eval sets (e.g. nicola_eval) must be imported with --part test, or they would be trained on.
 """
 import argparse
@@ -53,7 +54,7 @@ def import_dataset(root, ds, cls, part):
         with Image.open(img) as im:
             w, h = im.size
         rows.append({"id": i, "part": part or s["split"], "source": ds.name, "task": task.group(0) if task else "",
-                     "recording": f"{ds.name}/{s['group']}", "light": light_of(ds.name, s["group"], img.name),
+                     "recording": f"{ds.name}/{s['group']}", "light": light_of(task and ds.name, s["group"], img.name),
                      "frame": str(img.relative_to(ds)), "width": w, "height": h, "date": "", "drone": ""})
     store.write_frames(root, rows)
     parts = sorted({r["part"] or "unassigned" for r in rows[-len(samples):]}) if samples else []
@@ -72,7 +73,7 @@ def store_class(root, cls):
 
 
 def light_of(*names):
-    m = re.search(r"day|night", " ".join(names), re.I)
+    m = re.search(r"day|night", " ".join(n for n in names if n), re.I)
     return m.group(0).lower() if m else ""
 
 
