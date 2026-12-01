@@ -3,10 +3,11 @@
 Each module has:
     prepare(cfg, out_dir)           write the store's split in the format its trainer reads (core/dataprep/formats); return the folder
     train(cfg, dataset, out_dir)    train on that folder, write everything into out_dir
-    checkpoint(cfg, out_dir)        the trained weights to export
+    checkpoint(cfg, out_dir)        the trained weights to score and export
+    predictor(cfg, ckpt)            f(rgb, conf_thr) -> [(x, y, w, h, score)]: the checkpoint, ready to score
     export(cfg, ckpt, out_dir)      write <out_dir>/model.onnx with the production interface (core/training/interface.py), return its path
 
-To add a family (e.g. D-FINE): write core/training/models/<name>.py with these four functions, add <name> to NAMES.
+To add a family (e.g. D-FINE): write core/training/models/<name>.py with these five functions, add <name> to NAMES.
 """
 import importlib
 

@@ -87,9 +87,23 @@ def add_photometric_aug(brightness, contrast):
 
 
 def checkpoint(cfg, out_dir):
-    """The weights to ship: best = best val mAP (as the All-Deep recipes export), last = final epoch."""
+    """The weights to score and export: best = best val mAP (as the All-Deep recipes), last = final epoch."""
     best = Path(out_dir) / "checkpoint_best_total.pth"
-    return best if cfg["export"]["from"] == "best" and best.exists() else Path(out_dir) / "checkpoint.pth"
+    return best if cfg["model"]["checkpoint"] == "best" and best.exists() else Path(out_dir) / "checkpoint.pth"
+
+
+def predictor(cfg, ckpt):
+    """f(rgb, conf_thr) -> [(x, y, w, h, score)] in pixels, from the checkpoint via rfdetr's own predict().
+    Keeps only the real class (CLASS_INDEX; the dummy category shifts ids by one): check on the first run."""
+    from PIL import Image
+
+    model = model_class(cfg["model"]["size"])(pretrain_weights=str(ckpt))
+
+    def predict(rgb, conf_thr):
+        d = model.predict(Image.fromarray(rgb), threshold=conf_thr)
+        return [(x1, y1, x2 - x1, y2 - y1, float(s))
+                for (x1, y1, x2, y2), s, c in zip(d.xyxy.tolist(), d.confidence, d.class_id) if c == CLASS_INDEX]
+    return predict
 
 
 def export(cfg, ckpt, out_dir):

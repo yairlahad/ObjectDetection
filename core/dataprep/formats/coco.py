@@ -1,11 +1,13 @@
 """COCO detection format: one JSON per split listing images, boxes (x, y, w, h in pixels) and categories.
 
 Category ids start at 1, as in COCO: store class i is category i + 1.
+A COCO dataset is a folder of split folders (train / valid / test), each with its images and one JSON.
 """
 import json
+from pathlib import Path
 
 from core.dataprep import store
-from core.dataprep.formats import link_images
+from core.dataprep.formats import SPLIT_NAMES, link_images
 
 
 def categories(classes):
@@ -34,3 +36,24 @@ def write_split(root, rows, classes, out_dir, json_name, extra_categories=()):
     d["categories"] = list(extra_categories) + d["categories"]
     (out_dir / json_name).write_text(json.dumps(d))
     return out_dir
+
+
+def is_dataset(folder):
+    """True for a folder whose split folders hold a COCO JSON."""
+    return any(Path(folder).glob("*/*.coco.json"))
+
+
+def read(folder):
+    """Samples of every split folder; every box counts, whatever its category (the store is single-class)."""
+    out = []
+    for js in sorted(Path(folder).glob("*/*.coco.json")):
+        d = json.loads(js.read_text())
+        boxes = {}
+        for a in d["annotations"]:
+            boxes.setdefault(a["image_id"], []).append(a["bbox"])
+        for im in d["images"]:
+            w, h = im["width"], im["height"]
+            out.append({"image": js.parent / im["file_name"], "split": SPLIT_NAMES.get(js.parent.name, ""),
+                        "group": js.parent.name,
+                        "boxes": [((x + bw / 2) / w, (y + bh / 2) / h, bw / w, bh / h) for x, y, bw, bh in boxes.get(im["id"], [])]})
+    return out

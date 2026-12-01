@@ -1,13 +1,14 @@
-"""Score an exported model on a store part, overall and per slice.
+"""Score a trained model on a store part, overall and per slice.
 
-Runs the ONNX the way production does (core/training/runner.py), so the score is the shipped model's,
-not the training checkpoint's. Scored with pycocotools:
+eval.runtime picks what runs the model: pytorch (default) loads the trained checkpoint through the model
+adapter's predictor, like helloSeg's test step; onnx runs <run>/export/model.onnx (export step first)
+through core/training/runner.py, the way All-Deep's scorer does, so the numbers compare with its models.
+Scored with pycocotools:
     AP50, AP50-95             the usual detection scores
     AP50 small/medium/large   by box size (COCO bins; inspect shows how many train boxes each bin has)
-    recall @ precision >= p   the attack-point operating point of TEV-10040: how much fruit the model
-                              still finds when at most 1 - p of its detections may be wrong. Read from
-                              COCO's interpolated precision at IoU 0.5, so it is close to, not equal to,
-                              the service's run_evaluation.py numbers; that script stays the acceptance gate.
+    recall @ precision >= p   how much fruit the model still finds when at most 1 - p of its detections
+                              may be wrong (the attack-point operating point of TEV-10040), read from
+                              COCO's interpolated precision at IoU 0.5.
     per slice                 the same scores for each value of each frames.csv column in eval.slices
                               (e.g. light: day / night), to see where the model fails, not only how much.
 Writes metrics.json, gt.json and preds.json (COCO results) into <run>/eval/<split>/, plus the failure
@@ -27,8 +28,8 @@ from pycocotools.cocoeval import COCOeval
 from core import runs, timing
 from core.dataprep import store
 from core.dataprep.formats import coco
-from core.training import failures
-from core.training.runner import Detector, read_rgb
+from core.training import failures, models
+from core.training.runner import Detector, nms, read_rgb
 
 CATEGORY = 1  # the export outputs one class: store class 0 = COCO category 1 (core/dataprep/formats/coco.py)
 
@@ -39,7 +40,7 @@ def run(cfg, run, split="test"):
     if not rows:
         raise SystemExit(f"no frames in part {split!r}")
     gt_dict = coco.to_coco(root, rows, cfg["classes"])
-    preds = predict(runs.onnx_file(run), root, rows, e)
+    preds = predict(cfg, run, rows)
     out = runs.eval_dir(run, split)
     (out / "gt.json").write_text(json.dumps(gt_dict))
     (out / "preds.json").write_text(json.dumps(preds))
@@ -57,14 +58,35 @@ def run(cfg, run, split="test"):
     return metrics
 
 
-def predict(onnx, root, rows, e):
-    det = Detector(onnx)
+def predict(cfg, run, rows):
+    """COCO results of the scored model (eval.runtime) on the rows; same threshold and NMS either way."""
+    root, e = cfg["store"], cfg["eval"]
+    detect = detector(cfg, run)
     preds = []
     for r in rows:
-        for x, y, w, h, s in det(read_rgb(store.image_file(root, r)), e["conf_thr"], e["nms_thr"]):
+        for x, y, w, h, s in detect(read_rgb(store.image_file(root, r)), e["conf_thr"], e["nms_thr"]):
             preds.append({"image_id": int(r["id"]), "category_id": CATEGORY, "bbox": [x, y, w, h], "score": s})
     timing.log(f"{len(preds)} detections on {len(rows)} frames")
     return preds
+
+
+def detector(cfg, run):
+    """f(rgb, conf_thr, nms_thr) -> [(x, y, w, h, score)] for the checkpoint or the exported ONNX."""
+    if cfg["eval"]["runtime"] == "onnx":
+        if not runs.onnx_file(run).exists():
+            raise SystemExit(f"no {runs.onnx_file(run)}: run the export step first, or set eval.runtime: pytorch")
+        return Detector(runs.onnx_file(run))
+    adapter = models.get(cfg["model"]["name"])
+    predict_boxes = adapter.predictor(cfg, adapter.checkpoint(cfg, runs.model_dir(run)))
+
+    def detect(rgb, conf_thr, nms_thr):
+        dets = predict_boxes(rgb, conf_thr)
+        if not dets:
+            return []
+        xyxy = np.array([[x, y, x + w, y + h] for x, y, w, h, _ in dets], float)
+        keep = nms(xyxy, np.array([d[4] for d in dets]), nms_thr)
+        return [dets[k] for k in keep]
+    return detect
 
 
 def load_gt(gt_dict):

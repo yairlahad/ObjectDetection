@@ -10,8 +10,8 @@ One store per fruit, fully separate (own IDs, split): <root> = <data root>/<frui
 
 Fields of frames.csv:
     part           train / val / test; empty until the split step assigns it
-    source         where the frames came from (e.g. cvat)
-    task           CVAT task id
+    source         the dataset folder the frames came from
+    task           CVAT task id, when the dataset is a CVAT task
     recording      the video the frame was cut from. The split unit: neighbouring frames of one
                    video are near-duplicates, so a recording never spans two parts
     light          day / night

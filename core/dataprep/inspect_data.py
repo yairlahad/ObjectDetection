@@ -15,7 +15,7 @@ def run(cfg):
     root, ex = cfg["store"], cfg["export"]
     rows = store.read_frames(root)
     if not rows:
-        raise SystemExit(f"no frames in {root}: import data first (tools/import_cvat.py)")
+        raise SystemExit(f"no frames in {root}: import data first (tools/import_data.py)")
     split.check_leakage(rows)
 
     table = Counter((r["part"] or "unassigned", r["light"] or "?") for r in rows)

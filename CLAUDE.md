@@ -2,27 +2,31 @@
 
 Read README.md and main.py's docstring first.
 
+## Purpose
+A new, maintainable pipeline to train and evaluate fruit detectors. Not production yet: the focus is
+training, evaluation and the data loop. Compare results with All-Deep `OD/` (`RECIPES.md`).
+
+## Sources
+- Layout and rules: `helloSeg`.
+- Training recipe, export, scoring: All-Deep `OD/`; keep results comparable with it.
+- CVAT data download: `neural_network_service` `performance_test/` (Confluence: TEV-10040).
+- Data: the 160 share and the "white" machine.
+
 ## Rules
-- Same layout as helloSeg: plain Python, no Lightning/Hydra/extra frameworks.
-- `main.py` is the only training CLI. Steps live in `core/dataprep/` (data before a model sees it) and `core/training/` (everything about a model) as `run(cfg, ...)`, with no argparse; `core/` itself holds only what both use. Commands run by hand (import, compare) go in `tools/`.
-- All settings go in a `configs/<name>.yaml` (new experiment = new file), not in CLI flags or constants.
-- The domain is a variable (`fruit` in the config), never a constant: no fruit names in code. One model per fruit.
-- Store layout, files and fields are defined only in `core/dataprep/store.py`; run folders only in `core/runs.py`; other label formats only in `core/dataprep/formats/`.
-- The split unit is the recording, never the frame. A part, once set, is not changed.
-- Iterate on val; evaluate on test only once, on the final model.
-- Never train on eval sets: `oranges/nicola_eval`, `apples/nicola_eval`, the QA tasks of CVAT project 32.
-- Detector families live behind `core/training/models/` (prepare, train, checkpoint, export); an adapter holds only what is its family's own. The production interface and the model-independent export parts are `core/training/interface.py`.
-- Use detectors whose licence allows commercial use without a purchase (RF-DETR nano to large: Apache 2.0). Ultralytics YOLO is AGPL-3.0: not without a licence.
+- Plain Python, no training frameworks. Add a directory only when the user agrees; prefer a file.
+- The `Makefile` is how people run things: keep its commands short; new everyday commands get a target. `main.py` is the only training CLI. Steps are `run(cfg, ...)` in `core/dataprep/` (data) or `core/training/` (model); `core/` holds what both use; hand-run commands go in `tools/`.
+- Settings go in `configs/<name>.yaml`, one file per experiment. Facts the code relies on stay as constants next to that code.
+- The domain (`fruit`) is a config value, never in code. One model per fruit.
+- Each schema has one home: store in `dataprep/store.py`, runs in `runs.py`, label formats in `dataprep/formats/`, the ONNX interface in `training/interface.py`.
+- A model adapter or format module holds only what is its own; general logic is shared.
+- Split by recording, never by frame; a part, once set, never changes.
+- Iterate on val; score test once, on the final model. Never train on eval sets.
+- Only detectors free for commercial use without a purchased licence.
+- Every function says its intent in a 1-3 line docstring. README stays minimal.
 - Do not commit data, runs, checkpoints or ONNX files.
-- Every function in `core/training/models/` and `core/dataprep/formats/` has a 1-3 line docstring saying its intent.
-- README stays minimal; explanations go in docstrings next to the code.
-- Run with `python3.9` (rfdetr needs >= 3.9); split and inspect need only pyyaml, import also pillow.
 
 ## Open
-- Not run end to end yet: training, export and augmentation need python >= 3.9 with torch + CUDA + rfdetr, which this machine lacks (python 3.8, no torch). Import, split, inspect, the RF-DETR dataset folder, scoring, failure cases, compare_runs, NMS and the export graph surgery (on a fake raw graph, against All-Deep's original) were tested.
-- `cvat_downloader.py` is on the service branch TEV-10040, not on master.
-- YOLO 1.1 drops CVAT attributes, so occlusion cannot come in yet; add it as a CVAT attribute and export a format that keeps it.
-- `date` / `drone` in frames.csv are empty.
-- All-Deep share datasets (`OD_datasets/<fruit>/...`, COCO or YOLO layout) have no import yet.
-- Grouping by tree or row, finer than recording, needs that information in the data.
-- A second family (D-FINE, Apache 2.0) as `core/training/models/dfine.py`.
+- Nothing trained yet: needs data imported and a GPU machine.
+- On the first real run, check that `rfdetr.predictor` keeps the right class id (dummy category offset) and that checkpoint scores are close to the exported ONNX's.
+- Which video a frame came from is unknown for most datasets: imported datasets keep their own split and count each split
+  folder as one recording. Once frames carry their video, split by it; occlusion and tree / row groups likewise need data that has them.

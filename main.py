@@ -1,21 +1,21 @@
 """Object detection pipeline. Run all steps or any subset:
 
-    python3.9 main.py                                   # inspect, split, train, export, eval (configs/baseline.yaml)
-    python3.9 main.py -c configs/smoke.yaml             # 1 epoch: does every step run?
-    python3.9 main.py --steps inspect split             # look at the data only
-    python3.9 main.py --steps export eval --run runs/x  # an earlier run
+    python main.py                                   # inspect, split, train, eval (configs/baseline.yaml)
+    python main.py -c configs/smoke.yaml             # 1 epoch: does every step run?
+    python main.py --steps inspect split             # look at the data only
+    python main.py --steps eval --run runs/x         # score an earlier run again
 
 Data flow:
-    CVAT task ─ cvat_downloader (service repo) ─ tools/import_cvat.py ─> data/<fruit> store (core/dataprep/store.py)
+    datasets (COCO, YOLO, CVAT; share, other machines, local) ─ tools/import_data.py ─> data/<fruit> store (core/dataprep/store.py)
     configs/<name>.yaml ─ fruit, split, model, train, export, eval settings
       inspect   store ──> frames per part x light, leakage, label problems, box counts and sizes
       split     store ──> part (train / val / test) for new frames, by recording (core/dataprep/split.py)
       train     train/val ──> model adapter (core/training/models): prepare ──> runs/<run>/dataset/ (core/dataprep/formats), train ──> runs/<run>/model/
-      export    checkpoint ──> runs/<run>/export/model.onnx, production interface (core/training/interface.py)
-      eval      model.onnx + a store part ──> AP overall, by box size and per slice (core/training/evaluate.py)
-    Acceptance, outside this repo: model.onnx through the service's performance_test/run_evaluation.py.
+      eval      checkpoint + a store part ──> AP overall, by box size and per slice, failure cases (core/training/evaluate.py)
+      export    on request: checkpoint ──> runs/<run>/export/model.onnx (core/training/interface.py),
+                then eval with eval.runtime: onnx to score it the way All-Deep does
 
-Reproduce a run: python3.9 main.py -c runs/<fruit>_<name>_<time>/config.yaml
+Reproduce a run: python main.py -c runs/<fruit>_<name>_<time>/config.yaml
 """
 import argparse
 import importlib
@@ -26,6 +26,7 @@ from core.timing import timed
 # step -> module under core/; imported only when the step runs, so the data steps need no torch / onnx
 STEPS = {"inspect": "dataprep.inspect_data", "split": "dataprep.split", "train": "training.train",
          "export": "training.export", "eval": "training.evaluate"}
+DEFAULT_STEPS = ["inspect", "split", "train", "eval"]  # export only on request
 
 
 def main():
@@ -52,7 +53,7 @@ def main():
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("-c", "--config", default="configs/baseline.yaml")
-    p.add_argument("--steps", nargs="+", choices=list(STEPS), default=list(STEPS))
+    p.add_argument("--steps", nargs="+", choices=list(STEPS), default=DEFAULT_STEPS)
     p.add_argument("--run", help="default: newest runs/<fruit>_<run_name>_*")
     p.add_argument("--split", help="part for the eval step (default: config eval.split)")
     p.add_argument("-v", "--verbose", action="store_true", help="log steps and timings")

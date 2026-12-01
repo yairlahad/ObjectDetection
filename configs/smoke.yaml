@@ -3,17 +3,19 @@ seed: 42
 fruit: oranges                    # domain: store = <data.root>/<fruit>, one model per fruit
 
 data:
-  root: data                      # stores live in <root>/<fruit>, see od/store.py
+  root: data                      # stores live in <root>/<fruit>, see core/dataprep/store.py
+  class: orange                   # every imported box gets this class (tools/import_data.py)
 
-split:                            # see od/split.py; assigns only frames without a part
+split:                            # see core/dataprep/split.py; assigns only frames without a part
   val_fraction: 0.15              # share of recordings (not frames) per light
   test_recordings: []             # recordings fixed as test, e.g. [task1053]; never trained on
 
 model:
-  name: rfdetr                    # adapter in od/models/
+  name: rfdetr                    # adapter in core/training/models/
   size: nano                      # nano, small, medium, large (Apache 2.0)
   resolution: null                # null = package default (384 for nano)
   init: coco                      # coco = pretrained weights, or a checkpoint path to fine-tune from
+  checkpoint: best                # which trained weights to score and export: best (val mAP, as All-Deep) or last
 
 train:                            # defaults of the run that made rfdetr_nano_1 (All-Deep OD/od_train.py)
   epochs: 1
@@ -27,12 +29,13 @@ train:                            # defaults of the run that made rfdetr_nano_1 
     contrast: 0.0                 # factor in [1-c, 1+c]; 0 = off
 
 export:
-  height: 480                     # camera frame, the production input size
+  height: 480                     # camera frame size
   width: 640
   net_size: [384, 384]            # network size inside the graph (in-graph resize), as the All-Deep recipes; null = height x width
-  from: best                      # best val mAP (as the All-Deep recipes) or last epoch
 
 eval:
+  runtime: pytorch                # what runs the model when scoring: pytorch = the trained weights as they are;
+                                  # onnx = the exported file (run the export step first), the way All-Deep scores
   split: val                      # iterate on val; run test once on the final model (--split test)
   conf_thr: 0.01                  # low, so AP sees the whole ranking
   nms_thr: 0.5
