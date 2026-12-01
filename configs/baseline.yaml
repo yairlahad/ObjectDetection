@@ -1,0 +1,43 @@
+run_name: baseline
+seed: 42
+fruit: oranges                    # domain: store = <data.root>/<fruit>, one model per fruit
+
+data:
+  root: data                      # stores live in <root>/<fruit>, see od/store.py
+
+split:                            # see od/split.py; assigns only frames without a part
+  val_fraction: 0.15              # share of recordings (not frames) per light
+  test_recordings: []             # recordings fixed as test, e.g. [task1053]; never trained on
+
+model:
+  name: rfdetr                    # adapter in od/models/
+  size: nano                      # nano, small, medium, large (Apache 2.0)
+  resolution: null                # null = package default (384 for nano)
+  init: coco                      # coco = pretrained weights, or a checkpoint path to fine-tune from
+
+train:                            # defaults of the run that made rfdetr_nano_1 (All-Deep OD/od_train.py)
+  epochs: 100
+  batch_size: 4
+  grad_accum: 4
+  lr: 1.0e-4
+  patience: 15                    # early stopping, epochs without val improvement
+  device: cuda
+  augment:                        # extra train-only augmentation (the trainer already flips and resizes)
+    brightness: 0.0               # factor in [1-b, 1+b]; 0 = off (All-Deep's --photometric-aug used 0.4)
+    contrast: 0.0                 # factor in [1-c, 1+c]; 0 = off
+
+export:
+  height: 480                     # camera frame, the production input size
+  width: 640
+  net_size: [384, 384]            # network size inside the graph (in-graph resize), as the All-Deep recipes; null = height x width
+  from: best                      # best val mAP (as the All-Deep recipes) or last epoch
+
+eval:
+  split: val                      # iterate on val; run test once on the final model (--split test)
+  conf_thr: 0.01                  # low, so AP sees the whole ranking
+  nms_thr: 0.5
+  max_dets: 300                   # detections scored per frame; COCO's 100 is too few for dense trees
+  min_precision: 0.9              # attack-point operating point (TEV-10040)
+  slices: [light, recording]      # frames.csv columns to score separately
+  review_conf: 0.5                # failure cases: detections at this score or above count (config.json default)
+  review_images: 50               # failure cases: how many worst frames to draw
