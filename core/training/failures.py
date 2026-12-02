@@ -59,6 +59,12 @@ def run(root, rows, gt_dict, preds, e, out_dir):
 
 def match(gt_boxes, dets):
     """Greedy matching of one frame. Returns (hit detections, missed gt boxes, false positive detections)."""
+    taken, hits, fps = assign(gt_boxes, dets)
+    return hits, [b for j, b in enumerate(gt_boxes) if j not in taken], fps
+
+
+def assign(gt_boxes, dets):
+    """Greedy matching of one frame, highest score first. Returns (indices of found gt boxes, hits, false positives)."""
     dets = sorted(dets, key=lambda d: -d[1])
     taken, hits, fps = set(), [], []
     ious = iou(np.array([d[0] for d in dets]).reshape(-1, 4), np.array(gt_boxes).reshape(-1, 4))
@@ -69,7 +75,7 @@ def match(gt_boxes, dets):
             hits.append(d)
         else:
             fps.append(d)
-    return hits, [b for j, b in enumerate(gt_boxes) if j not in taken], fps
+    return taken, hits, fps
 
 
 def iou(a, b):

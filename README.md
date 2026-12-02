@@ -11,11 +11,11 @@ Train and evaluate fruit detectors. Each fruit gets its own model, fine-tuned fr
 Keep test for the end: score it once, on the model you choose.
 
 ## Setup
-You need a machine with a GPU.
+You need a machine with a GPU and [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
 ```
 make setup
 ```
-This creates `.venv` and installs everything. If training then runs on the CPU, reinstall PyTorch inside `.venv` for your GPU (pytorch.org).
+This installs the exact versions everyone uses.
 
 ## Run
 ```

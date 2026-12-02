@@ -3,7 +3,9 @@
 Training settings and the export follow All-Deep OD/od_train.py and OD/export_onnx.py, which made the
 deployed rfdetr_nano_1. Only what is RF-DETR's own lives here; the deployed models' ONNX interface is core/training/interface.py.
 """
+import contextlib
 import json
+import sys
 import types
 from copy import deepcopy
 from pathlib import Path
@@ -17,19 +19,20 @@ SPLIT_DIRS = {"train": "train", "val": "valid", "test": "test"}
 ANNOTATIONS = "_annotations.coco.json"
 DUMMY_CATEGORY = {"id": 0, "name": "objects", "supercategory": "none"}
 CLASS_INDEX = 1  # logit of store class 0, after the dummy category
+TRAIN_LOG = "train.log"  # rfdetr's per-batch output, in the model folder; the console gets one line per epoch
 
 SIZES = {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "large": "RFDETRLarge"}
 IMAGENET_MEAN, IMAGENET_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)  # the backbone's normalization
 
 
 def prepare(cfg, out_dir):
-    """Write the store's split in the folder layout RF-DETR trains from.
-    While the store has no test part, val stands in for test/; RF-DETR's test numbers then mean nothing."""
+    """Write the store's train and val in the folder layout RF-DETR trains from.
+    RF-DETR requires a test/ folder; val fills it, so test frames never reach training (scored only by make test)."""
     parts = store.by_part(store.read_frames(cfg["store"]))
     if not parts["train"] or not parts["val"]:
         raise SystemExit("train or val part is empty: import data and run the split step first")
     for part, name in SPLIT_DIRS.items():
-        coco.write_split(cfg["store"], parts[part] or parts["val"], cfg["classes"], Path(out_dir) / name, ANNOTATIONS,
+        coco.write_split(cfg["store"], parts["val" if part == "test" else part], cfg["classes"], Path(out_dir) / name, ANNOTATIONS,
                          extra_categories=[DUMMY_CATEGORY])
     return Path(out_dir)
 
@@ -55,11 +58,26 @@ def train(cfg, dataset, out_dir):
         # (dummy included), so match it to keep the head the checkpoint was trained with.
         kwargs["pretrain_weights"] = str(Path(m["init"]).resolve())
         kwargs["num_classes"] = len(json.loads((Path(dataset) / "train" / ANNOTATIONS).read_text())["categories"])
-    model_class(m["size"])(**kwargs).train(
-        dataset_dir=str(dataset), output_dir=str(out_dir), device=t["device"],
-        epochs=t["epochs"], batch_size=t["batch_size"], grad_accum_steps=t["grad_accum"], lr=t["lr"],
-        early_stopping=True, early_stopping_patience=t["patience"], tensorboard=False, wandb=False,
-    )
+    log = Path(out_dir) / TRAIN_LOG
+    log.parent.mkdir(parents=True, exist_ok=True)
+    print(f"training: one line per epoch; rfdetr's full output -> {log}")
+    print(f"{'epoch':>5s} {'train loss':>10s} {'val loss':>9s} {'val AP50':>9s} {'val AP50-95':>11s}  (best of base / EMA)")
+    with open(log, "w") as f, contextlib.redirect_stdout(f), contextlib.redirect_stderr(f):
+        model = model_class(m["size"])(**kwargs)
+        model.callbacks["on_fit_epoch_end"].append(print_epoch)
+        model.train(
+            dataset_dir=str(dataset), output_dir=str(out_dir), device=t["device"],
+            epochs=t["epochs"], batch_size=t["batch_size"], grad_accum_steps=t["grad_accum"], lr=t["lr"],
+            early_stopping=True, early_stopping_patience=t["patience"], tensorboard=False, wandb=False,
+            run_test=False,  # rfdetr would score its test/ folder after training; test is scored once, by make test
+        )
+
+
+def print_epoch(stats):
+    """One console line per epoch from rfdetr's epoch stats; val scores are the better of base and EMA."""
+    ap = [max(a, b) for a, b in zip(stats["test_coco_eval_bbox"], stats.get("ema_test_coco_eval_bbox", stats["test_coco_eval_bbox"]))]
+    print(f"{stats['epoch']:5d} {stats['train_loss']:10.3f} {stats['test_loss']:9.3f} {ap[1]:9.3f} {ap[0]:11.3f}",
+          file=sys.__stdout__, flush=True)
 
 
 def add_photometric_aug(brightness, contrast):

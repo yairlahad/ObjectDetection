@@ -1,9 +1,9 @@
 """Object detection pipeline. Run all steps or any subset:
 
-    python main.py                                   # inspect, split, train, eval (configs/baseline.yaml)
-    python main.py -c configs/smoke.yaml             # 1 epoch: does every step run?
-    python main.py --steps inspect split             # look at the data only
-    python main.py --steps eval --run runs/x         # score an earlier run again
+    uv run main.py                                   # inspect, split, train, eval (configs/baseline.yaml)
+    uv run main.py -c configs/smoke.yaml             # 1 epoch: does every step run?
+    uv run main.py --steps inspect split             # look at the data only
+    uv run main.py --steps eval --run runs/x         # score an earlier run again
 
 Data flow:
     datasets (COCO, YOLO, CVAT; share, other machines, local) ─ tools/import_data.py ─> data/<fruit> store (core/dataprep/store.py)
@@ -15,7 +15,7 @@ Data flow:
       export    on request: checkpoint ──> runs/<run>/export/model.onnx (core/training/interface.py),
                 then eval with eval.runtime: onnx to score it the way All-Deep does
 
-Reproduce a run: python main.py -c runs/<fruit>_<name>_<time>/config.yaml
+Reproduce a run: uv run main.py -c runs/<fruit>_<name>_<time>/config.yaml
 """
 import argparse
 import importlib

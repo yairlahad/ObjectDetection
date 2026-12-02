@@ -11,7 +11,7 @@ Scored with pycocotools:
                               COCO's interpolated precision at IoU 0.5.
     per slice                 the same scores for each value of each frames.csv column in eval.slices
                               (e.g. light: day / night), to see where the model fails, not only how much.
-Writes metrics.json, gt.json and preds.json (COCO results) into <run>/eval/<split>/, plus the failure
+Writes metrics.json, pr50.png (precision vs recall), gt.json and preds.json (COCO results) into <run>/eval/<split>/, plus the failure
 cases there (core/training/failures.py).
 
 Iterate on val; score test once, on the model you finally pick. Choosing by test scores slowly fits
@@ -49,12 +49,15 @@ def run(cfg, run, split=None):
 
     gt = load_gt(gt_dict)
     dt = quiet(gt.loadRes, preds) if preds else None
-    metrics = {"split": split, "overall": scores(gt, dt, [r["id"] for r in rows], e["min_precision"], e["max_dets"]), "slices": {}}
+    subsets = {"overall": [r["id"] for r in rows]}
     for col in e["slices"]:
         for value in sorted({r[col] for r in rows if r[col]}):
-            ids = [r["id"] for r in rows if r[col] == value]
-            metrics["slices"][f"{col}={value}"] = scores(gt, dt, ids, e["min_precision"], e["max_dets"])
+            subsets[f"{col}={value}"] = [r["id"] for r in rows if r[col] == value]
+    evs = {name: evaluator(gt, dt, ids, e["max_dets"]) for name, ids in subsets.items()}
+    results = {name: scores(gt, evs[name], ids, e["min_precision"]) for name, ids in subsets.items()}
+    metrics = {"split": split, "overall": results.pop("overall"), "slices": results}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    plot_pr(evs, e["min_precision"], out / "pr50.png")
     report(metrics, e["min_precision"])
     failures.run(root, rows, gt_dict, preds, e, out)
     return metrics
@@ -100,18 +103,25 @@ def load_gt(gt_dict):
     return gt
 
 
-def scores(gt, dt, ids, min_precision, max_dets):
-    """AP and recall numbers of one subset of frames (all of a part, or one slice)."""
-    n_boxes = len(gt.getAnnIds(imgIds=[int(i) for i in ids]))
-    base = {"frames": len(ids), "boxes": n_boxes}
+def evaluator(gt, dt, ids, max_dets):
+    """pycocotools evaluation of one subset of frames; None when there are no detections at all."""
     if dt is None:
-        return {**base, "ap50": 0.0, "ap50_95": 0.0}
+        return None
     ev = COCOeval(gt, dt, "bbox")
     ev.params.imgIds = [int(i) for i in ids]
     ev.params.catIds = [CATEGORY]
     ev.params.maxDets = [1, 10, max_dets]
     quiet(ev.evaluate)
     quiet(ev.accumulate)
+    return ev
+
+
+def scores(gt, ev, ids, min_precision):
+    """AP and recall numbers of one subset of frames (all of a part, or one slice)."""
+    n_boxes = len(gt.getAnnIds(imgIds=[int(i) for i in ids]))
+    base = {"frames": len(ids), "boxes": n_boxes}
+    if ev is None:
+        return {**base, "ap50": 0.0, "ap50_95": 0.0}
     return {
         **base,
         "ap50": ap(ev, iou=0.5),
@@ -136,6 +146,29 @@ def recall_at_precision(ev, min_precision):
     prec = ev.eval["precision"][0, :, 0, 0, -1]
     ok = np.nonzero(prec >= min_precision)[0]
     return float(ev.params.recThrs[ok[-1]]) if ok.size else 0.0
+
+
+def plot_pr(evs, min_precision, path):
+    """Precision vs recall at IoU 0.5, one curve per subset (overall and each slice); AP50 is the area under it."""
+    import matplotlib
+    matplotlib.use("Agg")  # files only, no window
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    for name, ev in evs.items():
+        if ev is None:
+            continue
+        prec = ev.eval["precision"][0, :, 0, 0, -1]
+        keep = prec > -1
+        ax.plot(ev.params.recThrs[keep], prec[keep], lw=2.5 if name == "overall" else 1.2,
+                label=f"{name} (AP50 {ap(ev, iou=0.5):.3f})")
+    ax.axhline(min_precision, ls="--", lw=0.8, color="grey", label=f"precision {min_precision:g}")
+    ax.set(xlabel="recall", ylabel="precision", xlim=(0, 1), ylim=(0, 1.02), title="Precision vs recall, IoU 0.5")
+    ax.grid(alpha=0.3)
+    ax.legend(loc="lower left", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
 
 
 def quiet(fn, *args):
